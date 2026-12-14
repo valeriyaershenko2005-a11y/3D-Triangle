@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triangle Notebook 3D</title>
+<style>
+  :root { --paper:#fbfaf4; --accent:#2f6fed; --danger:#d9534f; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#e9e6dc; color:#222; overflow:hidden; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 14px; background:#fff; border-bottom:1px solid #ddd; }
+  .bar.hidden { display:none; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid #ccc; background:#f7f7f7; cursor:pointer; }
+  button:hover { background:#eee; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.primary:hover { background:#2559c4; }
+  button.active { background:var(--danger); color:#fff; border-color:var(--danger); }
+  button.active-line { background:#1f9d55; color:#fff; border-color:#1f9d55; }
+  button.active-color { background:#7a3fd1; color:#fff; border-color:#7a3fd1; }
+  button.on { background:#333; color:#fff; border-color:#333; }
+  button.puzzle { background:#f08c00; color:#fff; border-color:#f08c00; }
+  button.puzzle:hover { background:#d97b00; }
+  select { font:inherit; padding:7px 10px; border-radius:8px; border:1px solid #ccc; background:#fff; }
+  label.chk { font-size:13px; color:#444; display:flex; align-items:center; gap:4px; }
+  .sep { width:1px; height:26px; background:#ddd; margin:0 2px; }
+  #inkbox { display:flex; align-items:center; gap:5px; }
+  #inkbox .lbl { font-size:13px; color:#555; margin-right:2px; }
+  .swatch { width:22px; height:22px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #bbb; cursor:pointer; padding:0; }
+  .swatch.selected { box-shadow:0 0 0 2px var(--accent); }
+  #customInk { width:30px; height:26px; padding:0; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; }
+  .status { margin-left:auto; font-size:13px; color:#555; }
+  #main { flex:1; display:flex; min-height:0; position:relative; }
+  #canvas { flex:1; display:block; cursor:grab; touch-action:none; min-width:0; }
+  #canvas.eraser { cursor:cell; }
+  #canvas.line { cursor:crosshair; }
+  #canvas.recolor { cursor:pointer; }
+  #canvas.piece { cursor:pointer; }
+  #history { width:270px; flex:none; background:#fff; border-left:1px solid #ddd; overflow-y:auto; padding:10px; display:none; }
+  #history.open { display:block; }
+  #history h3 { margin:4px 0 10px; font-size:14px; font-weight:600; color:#444; }
+  .hist-item { border:1px solid #ddd; border-radius:8px; padding:6px; margin-bottom:8px; cursor:pointer; background:#fafafa; }
+  .hist-item:hover { border-color:var(--accent); }
+  .hist-item.current { border-color:var(--accent); box-shadow:0 0 0 2px rgba(47,111,237,.25); }
+  .hist-item canvas { display:block; width:100%; background:var(--paper); border-radius:4px; }
+  .hist-item .meta { font-size:12px; color:#555; margin-top:4px; display:flex; justify-content:space-between; }
+  #hint { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:rgba(255,255,255,.95); padding:6px 14px; border-radius:999px; font-size:13px; color:#444; pointer-events:none; box-shadow:0 1px 4px rgba(0,0,0,.15); display:none; }
+  #hint.show { display:block; }
+  #tip { position:absolute; left:12px; bottom:10px; font-size:12px; color:#666; background:rgba(255,255,255,.8); padding:4px 8px; border-radius:6px; pointer-events:none; }
+  #refbox { position:absolute; right:14px; bottom:14px; width:320px; background:#fff; border:1px solid #ccc; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.15); overflow:hidden; }
+  #refbox.hidden { display:none; }
+  #refbox .reftitle { font-size:12px; color:#555; padding:6px 10px; border-bottom:1px solid #eee; background:#fafafa; }
+  #refcanvas { display:block; width:320px; height:230px; cursor:grab; touch-action:none; }
+  #solved { position:absolute; left:50%; top:40%; transform:translate(-50%,-50%); background:#fff; border:2px solid #2f9e44; border-radius:14px; padding:22px 30px; font-size:22px; color:#2f9e44; box-shadow:0 4px 20px rgba(0,0,0,.2); display:none; text-align:center; }
+  #solved.show { display:block; }
+  #solved small { display:block; font-size:13px; color:#555; margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- drawing tools -->
+  <div id="toolbar" class="bar">
+    <button id="btnNew" class="primary" title="Shortcut: N">Draw</button>
+    <select id="size" title="Size of a new drawing">
+      <option value="random">random size</option>
+      <option value="small">small</option>
+      <option value="medium">medium</option>
+      <option value="big">big</option>
+    </select>
+    <button id="btnAdd" title="Shortcut: A">Add line(s)</button>
+    <button id="btnLine" title="Shortcut: L — click where the line starts, then where it ends">Draw a line</button>
+    <button id="btnEraser" title="Shortcut: E">Eraser</button>
+    <button id="btnRecolor" title="Shortcut: C — click a line to repaint it in the chosen ink">Recolor</button>
+    <span class="sep"></span>
+    <span id="inkbox" title="Ink colour used by Draw, Add line(s), Draw a line and Recolor">
+      <span class="lbl">Ink</span>
+      <input type="color" id="customInk" value="#2a2a38" title="Any colour (opens the colour wheel)">
+    </span>
+    <span class="sep"></span>
+    <button id="btnBack" title="Shortcut: Ctrl+Z">&larr; Go back</button>
+    <button id="btnFwd" title="Shortcut: Ctrl+Y">Go further &rarr;</button>
+    <button id="btnHistory" title="Shortcut: H">History</button>
+    <span class="sep"></span>
+    <label class="chk" title="Show the triangles as solid 3D facets"><input type="checkbox" id="chkFill" checked> fill triangles</label>
+    <button id="btnView" title="Shortcut: V">Reset view</button>
+    <button id="btnBreak" class="puzzle" title="Turn the drawing into a 3D puzzle">Break a puzzle</button>
+    <span id="status" class="status"></span>
+  </div>
+  <!-- puzzle tools -->
+  <div id="puzzlebar" class="bar hidden">
+    <button id="btnHint" class="primary" title="Shortcut: H — puts one piece where it belongs">Hint</button>
+    <button id="btnRotate" title="Shortcut: R — turns the selected piece a quarter turn">Rotate piece</button>
+    <button id="btnGhost" title="Shortcut: G — see-through picture of the finished drawing, in place">Transparent layout</button>
+    <button id="btnRef" title="Shortcut: P — a separate picture of how it should look (drag to turn it)">Picture</button>
+    <span class="sep"></span>
+    <button id="btnShuffle" title="Scatter all the pieces again">Shuffle again</button>
+    <button id="btnLeave" title="Leave the puzzle and return to your drawing">Back to drawing</button>
+    <button id="btnView2" title="Shortcut: V">Reset view</button>
+    <span id="pstatus" class="status"></span>
+  </div>
+  <div id="main">
+    <canvas id="canvas"></canvas>
+    <div id="hint"></div>
+    <div id="tip">drag empty space to turn · wheel to zoom · arrows turn too</div>
+    <div id="refbox" class="hidden"><div class="reftitle">How it should look — drag to turn it</div><canvas id="refcanvas"></canvas></div>
+    <div id="solved">Puzzle solved!<small>Every piece is back in place. "Back to drawing" returns to your drawing.</small></div>
+    <aside id="history"></aside>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   GEOMETRY (2D, in notebook squares). The drawing is planar in x,y;
+   every point also has a height z, which makes it a 3D relief.
+   ===================================================================== */
+const CELL = 24;
+const EPS  = 1e-7;
+const grid = { w: 40, h: 24 };     // the notebook page, in squares
+const INK  = '#2a2a38';
+let inkColor = INK;
+
+const cross  = (ax, ay, bx, by) => ax * by - ay * bx;
+const samePt = (p, q) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+const dist   = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+
+function orient(p, q, r) {
+  const v = cross(q.x - p.x, q.y - p.y, r.x - p.x, r.y - p.y);
+  return v > EPS ? 1 : v < -EPS ? -1 : 0;
+}
+function onSeg(p, q, r) {
+  return r.x >= Math.min(p.x, q.x) - EPS && r.x <= Math.max(p.x, q.x) + EPS &&
+         r.y >= Math.min(p.y, q.y) - EPS && r.y <= Math.max(p.y, q.y) + EPS;
+}
+function segmentsConflict(p1, p2, p3, p4) {
+  const s13 = samePt(p1, p3), s14 = samePt(p1, p4), s23 = samePt(p2, p3), s24 = samePt(p2, p4);
+  const shared = s13 + s14 + s23 + s24;
+  if (shared >= 2) return true;
+  if (shared === 1) {
+    let s, a, b;
+    if (s13)      { s = p1; a = p2; b = p4; }
+    else if (s14) { s = p1; a = p2; b = p3; }
+    else if (s23) { s = p2; a = p1; b = p4; }
+    else          { s = p2; a = p1; b = p3; }
+    if (orient(s, a, b) !== 0) return false;
+    return (a.x - s.x) * (b.x - s.x) + (a.y - s.y) * (b.y - s.y) > 0;
+  }
+  const d1 = orient(p3, p4, p1), d2 = orient(p3, p4, p2);
+  const d3 = orient(p1, p2, p3), d4 = orient(p1, p2, p4);
+  if (d1 * d2 < 0 && d3 * d4 < 0) return true;
+  if (d1 === 0 && onSeg(p3, p4, p1)) return true;
+  if (d2 === 0 && onSeg(p3, p4, p2)) return true;
+  if (d3 === 0 && onSeg(p1, p2, p3)) return true;
+  if (d4 === 0 && onSeg(p1, p2, p4)) return true;
+  return false;
+}
+function segCrossing(p1, p2, p3, p4) {
+  const rx = p2.x - p1.x, ry = p2.y - p1.y, sx = p4.x - p3.x, sy = p4.y - p3.y;
+  const d = cross(rx, ry, sx, sy);
+  if (Math.abs(d) < EPS) return null;
+  const qx = p3.x - p1.x, qy = p3.y - p1.y;
+  const t = cross(qx, qy, sx, sy) / d, u = cross(qx, qy, rx, ry) / d;
+  if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null;
+  return { x: p1.x + t * rx, y: p1.y + t * ry };
+}
+function segmentFree(state, p, q, skipEdge = -1) {
+  const { points, edges } = state;
+  for (let i = 0; i < edges.length; i++) {
+    if (i === skipEdge) continue;
+    if (segmentsConflict(p, q, points[edges[i][0]], points[edges[i][1]])) return false;
+  }
+  return true;
+}
+function pointInPolygon(pt, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > pt.y) !== (b.y > pt.y)) {
+      const x = a.x + (pt.y - a.y) * (b.x - a.x) / (b.y - a.y);
+      if (pt.x < x) inside = !inside;
+    }
+  }
+  return inside;
+}
+function pointInTriangleStrict(p, a, b, c) {
+  const d1 = orient(a, b, p), d2 = orient(b, c, p), d3 = orient(c, a, p);
+  return (d1 > 0 && d2 > 0 && d3 > 0) || (d1 < 0 && d2 < 0 && d3 < 0);
+}
+function angleAt(p, q, r) {
+  const v1x = q.x - p.x, v1y = q.y - p.y, v2x = r.x - p.x, v2y = r.y - p.y;
+  const d = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+  if (d === 0) return 0;
+  return Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / d)));
+}
+const minAngle = (a, b, c) => Math.min(angleAt(a, b, c), angleAt(b, c, a), angleAt(c, a, b));
+function shoelace(poly) {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; s += a.x * b.y - b.x * a.y; }
+  return s / 2;
+}
+function gcd(a, b) { while (b) { [a, b] = [b, a % b]; } return a; }
+const rnd    = (a, b) => a + Math.random() * (b - a);
+const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
+const pick   = arr => arr[Math.floor(Math.random() * arr.length)];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* =====================================================================
+   HEIGHTS — a smooth random "relief" gives every drawing its 3D shape.
+   New points always land ON the existing surface (on the line they sit
+   on, or inside the facet they fall in), so lines stay straight in 3D.
+   ===================================================================== */
+function newHeightField() {
+  const waves = Array.from({ length: 3 }, () => ({ kx: rnd(-0.55, 0.55), ky: rnd(-0.55, 0.55), ph: rnd(0, Math.PI * 2), a: rnd(0.5, 1) }));
+  return { amp: rnd(1.3, 2.4), waves };
+}
+function fieldZ(h, x, y) {
+  let z = 0, n = 0;
+  for (const w of h.waves) { z += w.a * Math.sin(w.kx * x + w.ky * y + w.ph); n += w.a; }
+  return h.amp * z / n;
+}
+function interpInFace(f, p) {
+  const P = f.poly, n = P.length;
+  for (let i = 1; i + 1 < n; i++) {
+    const A = P[0], B = P[i], C = P[i + 1];
+    const d = cross(B.x - A.x, B.y - A.y, C.x - A.x, C.y - A.y);
+    if (Math.abs(d) < 1e-9) continue;
+    const l1 = cross(B.x - p.x, B.y - p.y, C.x - p.x, C.y - p.y) / d;
+    const l2 = cross(C.x - p.x, C.y - p.y, A.x - p.x, A.y - p.y) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) return l1 * A.z + l2 * B.z + l3 * C.z;
+  }
+  return P.reduce((s, q) => s + q.z, 0) / n;
+}
+function surfaceZ(base, p, faces = null) {
+  const i = findPoint(base, p);
+  if (i >= 0) return base.points[i].z;
+  for (const [a, b] of base.edges) {
+    const A = base.points[a], B = base.points[b];
+    if (orient(A, B, p) === 0 && onSeg(A, B, p)) { const L = dist(A, B); return A.z + (B.z - A.z) * (L ? dist(A, p) / L : 0); }
+  }
+  faces = faces || innerFaces(computeFaces(base));
+  for (const f of faces) if (pointInPolygon(p, f.poly)) return interpInFace(f, p);
+  return fieldZ(base.height, p.x, p.y);
+}
+// give every brand-new point of `s` its height from the surface of `base`
+function assignHeights(base, s) {
+  let faces = null;
+  for (const p of s.points) {
+    if (p.z !== undefined && !Number.isNaN(p.z)) continue;
+    if (!faces) faces = innerFaces(computeFaces(base));
+    p.z = surfaceZ(base, p, faces);
+  }
+  return s;
+}
+
+/* =====================================================================
+   DRAWING STATE
+   { points:[{x,y,z}], edges:[[a,b,color]], height, erased:[[p,q]], kept:[shapeKey] }
+   ===================================================================== */
+const makeState = (points, edges, height = newHeightField()) => ({ points, edges, height, erased: [], kept: [] });
+const cloneState = s => ({
+  points: s.points.map(p => ({ x: p.x, y: p.y, z: p.z })),
+  edges:  s.edges.map(e => [e[0], e[1], e[2]]),
+  height: s.height,
+  erased: (s.erased || []).slice(),
+  kept:   (s.kept || []).slice(),
+});
+const findPoint  = (s, p) => s.points.findIndex(q => samePt(q, p));
+const hasEdge    = (s, a, b) => s.edges.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+const edgeIndex  = (s, a, b) => s.edges.findIndex(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+const addEdge    = (s, a, b, color = inkColor) => { s.edges.push(a < b ? [a, b, color] : [b, a, color]); };
+const addPoint   = (s, p) => { s.points.push({ x: p.x, y: p.y, z: p.z }); return s.points.length - 1; };
+const edgeColor  = e => e[2] || INK;
+const isErasedLine = (s, p, q) =>
+  (s.erased || []).some(([a, b]) => (samePt(a, p) && samePt(b, q)) || (samePt(a, q) && samePt(b, p)));
+
+function computeFaces(state) {
+  const { points, edges } = state;
+  const n = points.length;
+  const adj = Array.from({ length: n }, () => []);
+  for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }
+  for (let v = 0; v < n; v++) {
+    const ang = p => Math.atan2(points[p].y - points[v].y, points[p].x - points[v].x);
+    adj[v].sort((p, q) => ang(p) - ang(q));
+  }
+  const visited = new Set();
+  const key = (u, v) => u * n + v;
+  const faces = [];
+  for (const [a, b] of edges) for (const [u0, v0] of [[a, b], [b, a]]) {
+    if (visited.has(key(u0, v0))) continue;
+    let u = u0, v = v0;
+    const cycle = [];
+    while (!visited.has(key(u, v))) {
+      visited.add(key(u, v));
+      cycle.push(u);
+      const nb = adj[v];
+      const i = nb.indexOf(u);
+      const w = nb[(i - 1 + nb.length) % nb.length];
+      u = v; v = w;
+    }
+    const poly = cycle.map(i => points[i]);
+    faces.push({ cycle, poly, area: shoelace(poly) });
+  }
+  return faces;
+}
+const innerFaces = faces => faces.filter(f => f.area > 1e-6);
+const outerFaces = faces => faces.filter(f => f.area <= 1e-6);
+function isStraight(f, i) { const n = f.cycle.length; return orient(f.poly[(i - 1 + n) % n], f.poly[i], f.poly[(i + 1) % n]) === 0; }
+function corners(f) { let c = 0; for (let i = 0; i < f.cycle.length; i++) if (!isStraight(f, i)) c++; return c; }
+function distinctCount(f) { return new Set(f.cycle).size; }
+function shapeKey(f) {
+  const ks = [];
+  for (let i = 0; i < f.cycle.length; i++) if (!isStraight(f, i)) ks.push(f.poly[i].x.toFixed(4) + ',' + f.poly[i].y.toFixed(4));
+  return ks.sort().join(';');
+}
+const isKept = (s, f) => (s.kept || []).includes(shapeKey(f));
+const workableFaces = s => innerFaces(computeFaces(s)).filter(f => !isKept(s, f));
+
+/* =====================================================================
+   RANDOM MOVES (same rules as the 2D notebook)
+   ===================================================================== */
+function opDiagonal(base) {
+  const faces = workableFaces(base).filter(f => distinctCount(f) > 3);
+  if (!faces.length) return null;
+  shuffle(faces);
+  for (const f of faces) {
+    const n = f.cycle.length;
+    const cands = [];
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const a = f.cycle[i], b = f.cycle[j];
+      if (a === b || hasEdge(base, a, b)) continue;
+      const pa = base.points[a], pb = base.points[b];
+      if (isErasedLine(base, pa, pb)) continue;
+      const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+      if (!pointInPolygon(mid, f.poly)) continue;
+      if (!segmentFree(base, pa, pb)) continue;
+      const straight = isStraight(f, i) || isStraight(f, j);
+      cands.push({ a, b, score: (straight ? 2 : 0) + Math.random() });
+    }
+    if (cands.length) {
+      cands.sort((p, q) => q.score - p.score);
+      const s = cloneState(base);
+      addEdge(s, cands[0].a, cands[0].b);
+      return { state: s, lines: 1, label: '+1 line' };
+    }
+  }
+  return null;
+}
+function pointOnSide(pa, pb) {
+  const dx = pb.x - pa.x, dy = pb.y - pa.y;
+  if ([pa.x, pa.y, pb.x, pb.y].every(Number.isInteger)) {
+    const g = gcd(Math.abs(dx), Math.abs(dy));
+    if (g > 1 && Math.random() < 0.8) { const k = rndInt(1, g - 1); return { x: pa.x + dx / g * k, y: pa.y + dy / g * k }; }
+  }
+  const t = pick([0.5, 0.5, rnd(0.3, 0.7)]);
+  return { x: pa.x + dx * t, y: pa.y + dy * t };
+}
+function opSplit(base) {
+  const faces = workableFaces(base).filter(f => f.area > 0.6);
+  if (!faces.length) return null;
+  const total = faces.reduce((s, f) => s + f.area, 0);
+  for (let attempt = 0; attempt < 15; attempt++) {
+    let r = Math.random() * total, f = faces[faces.length - 1];
+    for (const g of faces) { r -= g.area; if (r <= 0) { f = g; break; } }
+    const n = f.cycle.length;
+    const i = rndInt(0, n - 1), v = f.cycle[i], pv = base.points[v];
+    const sides = [];
+    for (let j = 0; j < n; j++) { const k = (j + 1) % n; if (j !== i && k !== i && f.cycle[j] !== v && f.cycle[k] !== v) sides.push(j); }
+    if (!sides.length) continue;
+    const j = pick(sides), a = f.cycle[j], b = f.cycle[(j + 1) % n];
+    const pa = base.points[a], pb = base.points[b];
+    if (orient(pa, pb, pv) === 0) continue;
+    const m = pointOnSide(pa, pb);
+    if (findPoint(base, m) >= 0) continue;
+    if (isErasedLine(base, pv, m)) continue;
+    const mid = { x: (pv.x + m.x) / 2, y: (pv.y + m.y) / 2 };
+    if (!pointInPolygon(mid, f.poly)) continue;
+    const ei = edgeIndex(base, a, b);
+    if (ei < 0 || !segmentFree(base, pv, m, ei)) continue;
+    if (minAngle(pv, pa, m) < 0.12 || minAngle(pv, m, pb) < 0.12) continue;
+    const s = cloneState(base);
+    const sideColor = edgeColor(s.edges[ei]);
+    s.edges.splice(ei, 1);
+    const mi = addPoint(s, m);
+    addEdge(s, a, mi, sideColor); addEdge(s, mi, b, sideColor);
+    addEdge(s, v, mi);
+    return { state: s, lines: 1, label: '+1 line' };
+  }
+  return null;
+}
+function opGrow(base, accept = null, maxLen = 6) {
+  const faces = computeFaces(base);
+  const halfEdges = [];
+  for (const f of outerFaces(faces)) for (let i = 0; i < f.cycle.length; i++) halfEdges.push([f.cycle[i], f.cycle[(i + 1) % f.cycle.length]]);
+  if (!halfEdges.length) return null;
+  shuffle(halfEdges);
+  const tries = Math.min(halfEdges.length, 25);
+  for (let t = 0; t < tries; t++) {
+    const [u, v] = halfEdges[t];
+    const pu = base.points[u], pv = base.points[v];
+    const reach = Math.max(2, Math.min(maxLen, Math.ceil(dist(pu, pv) * 1.2)));
+    const minX = Math.floor(Math.min(pu.x, pv.x)) - reach, maxX = Math.ceil(Math.max(pu.x, pv.x)) + reach;
+    const minY = Math.floor(Math.min(pu.y, pv.y)) - reach, maxY = Math.ceil(Math.max(pu.y, pv.y)) + reach;
+    for (let k = 0; k < 30; k++) {
+      const p = { x: rndInt(minX, maxX), y: rndInt(minY, maxY) };
+      if (p.x < 0 || p.y < 0 || p.x > grid.w || p.y > grid.h) continue;
+      if (cross(pv.x - pu.x, pv.y - pu.y, p.x - pu.x, p.y - pu.y) <= 0) continue;
+      if (accept && !accept(p)) continue;
+      if (dist(p, pu) > maxLen || dist(p, pv) > maxLen) continue;
+      if (minAngle(pu, pv, p) < 0.35) continue;
+      let pi = findPoint(base, p);
+      if (pi === u || pi === v) continue;
+      const eUP = pi >= 0 && hasEdge(base, u, pi), eVP = pi >= 0 && hasEdge(base, v, pi);
+      if (eUP && eVP) continue;
+      if ((!eUP && isErasedLine(base, pu, p)) || (!eVP && isErasedLine(base, pv, p))) continue;
+      if (!eUP && !segmentFree(base, pu, p)) continue;
+      if (!eVP && !segmentFree(base, pv, p)) continue;
+      if (base.points.some((q, qi) => qi !== u && qi !== v && qi !== pi && pointInTriangleStrict(q, pu, pv, p))) continue;
+      const s = cloneState(base);
+      if (pi < 0) pi = addPoint(s, p);
+      let lines = 0;
+      if (!eUP) { addEdge(s, u, pi); lines++; }
+      if (!eVP) { addEdge(s, v, pi); lines++; }
+      return { state: s, lines, label: `+${lines} line${lines > 1 ? 's' : ''}` };
+    }
+  }
+  return null;
+}
+function cleanup(s) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let v = 0; v < s.points.length; v++) {
+      const inc = [];
+      s.edges.forEach((e, i) => { if (e[0] === v || e[1] === v) inc.push(i); });
+      if (inc.length !== 2) continue;
+      const e0 = s.edges[inc[0]], e1 = s.edges[inc[1]];
+      const a = e0[0] === v ? e0[1] : e0[0], b = e1[0] === v ? e1[1] : e1[0];
+      if (a === b || orient(s.points[a], s.points[v], s.points[b]) !== 0) continue;
+      if (!onSeg(s.points[a], s.points[b], s.points[v])) continue;
+      const color = edgeColor(e0);
+      s.edges.splice(Math.max(inc[0], inc[1]), 1);
+      s.edges.splice(Math.min(inc[0], inc[1]), 1);
+      if (!hasEdge(s, a, b)) addEdge(s, a, b, color);
+      changed = true;
+      break;
+    }
+  }
+  const used = new Array(s.points.length).fill(false);
+  for (const [a, b] of s.edges) { used[a] = used[b] = true; }
+  const map = [], pts = [];
+  s.points.forEach((p, i) => { if (used[i]) { map[i] = pts.length; pts.push(p); } });
+  s.points = pts;
+  s.edges = s.edges.map(([a, b, c]) => { a = map[a]; b = map[b]; return a < b ? [a, b, c] : [b, a, c]; });
+}
+function insertUserLine(base, P, Q) {
+  const s = cloneState(base);
+  const L2 = (Q.x - P.x) ** 2 + (Q.y - P.y) ** 2;
+  const tOf = p => ((p.x - P.x) * (Q.x - P.x) + (p.y - P.y) * (Q.y - P.y)) / L2;
+  const stations = new Map();
+  const station = p => { let i = findPoint(s, p); if (i < 0) i = addPoint(s, { x: p.x, y: p.y }); stations.set(i, tOf(s.points[i])); return i; };
+  station(P); station(Q);
+  base.points.forEach(p => { if (orient(P, Q, p) === 0 && onSeg(P, Q, p)) station(p); });
+  base.edges.forEach(([a, b]) => { const x = segCrossing(P, Q, base.points[a], base.points[b]); if (x) station(x); });
+  const rebuilt = [];
+  for (const [a, b, c] of base.edges) {
+    const A = s.points[a], B = s.points[b];
+    const on = [...stations.keys()].filter(i => i !== a && i !== b && orient(A, B, s.points[i]) === 0 && onSeg(A, B, s.points[i]));
+    on.sort((i, j) => dist(A, s.points[i]) - dist(A, s.points[j]));
+    let prev = a;
+    for (const i of on) { rebuilt.push([prev, i, c]); prev = i; }
+    rebuilt.push([prev, b, c]);
+  }
+  s.edges = rebuilt.map(([a, b, c]) => (a < b ? [a, b, c] : [b, a, c]));
+  const order = [...stations.entries()].sort((p, q) => p[1] - q[1]).map(e => e[0]);
+  let lines = 0;
+  for (let k = 0; k + 1 < order.length; k++) if (!hasEdge(s, order[k], order[k + 1])) { addEdge(s, order[k], order[k + 1]); lines++; }
+  s.erased = s.erased.filter(([p, q]) =>
+    !s.edges.some(([a, b]) => (samePt(s.points[a], p) && samePt(s.points[b], q)) || (samePt(s.points[a], q) && samePt(s.points[b], p))));
+  return { state: s, lines };
+}
+
+/* =====================================================================
+   RANDOM DRAWING
+   ===================================================================== */
+function firstTriangle(cx, cy) {
+  const tri = (a, b, c) => {
+    const st = makeState([a, b, c], [[0, 1, inkColor], [1, 2, inkColor], [0, 2, inkColor]]);
+    st.points.forEach(p => { p.z = fieldZ(st.height, p.x, p.y); });
+    return st;
+  };
+  for (let tries = 0; tries < 200; tries++) {
+    const a = { x: Math.round(cx + rnd(-1, 1)), y: Math.round(cy + rnd(-1, 1)) };
+    const b = { x: a.x + rndInt(-3, 3), y: a.y + rndInt(-3, 3) };
+    const c = { x: a.x + rndInt(-3, 3), y: a.y + rndInt(-3, 3) };
+    if (orient(a, b, c) === 0 || minAngle(a, b, c) < 0.45) continue;
+    if (![a, b, c].every(p => p.x >= 0 && p.y >= 0 && p.x <= grid.w && p.y <= grid.h)) continue;
+    return tri(a, b, c);
+  }
+  const x = Math.round(cx), y = Math.round(cy);
+  return tri({ x, y }, { x: x + 3, y }, { x: x + 1, y: y + 2 });
+}
+function generate(sizeChoice) {
+  const size = sizeChoice === 'random' ? pick(['small', 'medium', 'medium', 'big']) : sizeChoice;
+  const minDim = Math.min(grid.w, grid.h);
+  const r0 = minDim * { small: rnd(0.10, 0.16), medium: rnd(0.19, 0.27), big: rnd(0.30, 0.40) }[size];
+  const maxLen = { small: 3.5, medium: 5, big: 6.5 }[size];
+  const target = Math.min(240, Math.max(9, Math.round(Math.PI * r0 * r0 * rnd(0.55, 0.85))));
+  const cx = grid.w / 2 + rnd(-2, 2), cy = grid.h / 2 + rnd(-2, 2);
+  const harmonics = Array.from({ length: 3 }, (_, k) => ({ f: k + 2, amp: rnd(0.05, 0.18), ph: rnd(0, Math.PI * 2) }));
+  const stretch = rnd(0.75, 1.35), rot = rnd(0, Math.PI);
+  const inBlob = p => {
+    const dx = p.x - cx, dy = p.y - cy;
+    const x = (dx * Math.cos(rot) + dy * Math.sin(rot)) * stretch;
+    const y = (-dx * Math.sin(rot) + dy * Math.cos(rot)) / stretch;
+    const th = Math.atan2(y, x);
+    let r = r0;
+    for (const h of harmonics) r *= 1 + h.amp * Math.sin(h.f * th + h.ph);
+    return Math.hypot(x, y) <= r;
+  };
+  const accept = p => inBlob(p) || Math.random() < 0.03;
+  let state = firstTriangle(cx, cy);
+  let fails = 0;
+  while (state.edges.length < target && fails < 300) {
+    const r = Math.random();
+    let res;
+    if (r < 0.82)      res = opGrow(state, accept, maxLen);
+    else if (r < 0.9)  res = opDiagonal(state);
+    else               res = opSplit(state);
+    if (res) { state = assignHeights(state, res.state); fails = 0; } else fails++;
+  }
+  for (let i = 0; i < 30; i++) { const res = opDiagonal(state); if (!res) break; state = assignHeights(state, res.state); }
+  return state;
+}
+
+/* =====================================================================
+   3D CAMERA — orbit around a point of the page; drag to turn, wheel to zoom
+   ===================================================================== */
+function makeProjector(cam, W, H) {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const k = cam.zoom * cam.dist;
+  return {
+    project(p) {
+      const x = p.x - cam.cx, y = p.y - cam.cy, z = p.z || 0;
+      const x1 = x * cy - y * sy, y1 = x * sy + y * cy;
+      const y2 = y1 * cp + z * sp, z2 = -y1 * sp + z * cp;
+      const depth = y2 + cam.dist;
+      const s = k / Math.max(depth, 0.5);
+      return { x: W / 2 + x1 * s, y: H / 2 - z2 * s, depth };
+    },
+    ray(sx, syy) {
+      const u = (sx - W / 2) / k, v = (H / 2 - syy) / k;
+      const toWorld = (x1, dc, z2) => {
+        const y2 = dc - cam.dist;
+        const y1 = y2 * cp - z2 * sp, z = y2 * sp + z2 * cp;
+        return { x: x1 * cy + y1 * sy + cam.cx, y: -x1 * sy + y1 * cy + cam.cy, z };
+      };
+      const o = toWorld(0, 0, 0), q = toWorld(u, 1, v);
+      return { o, d: { x: q.x - o.x, y: q.y - o.y, z: q.z - o.z } };
+    },
+  };
+}
+function rayPlaneZ(ray, h) {
+  if (Math.abs(ray.d.z) < 1e-9) return null;
+  const t = (h - ray.o.z) / ray.d.z;
+  if (t <= 0) return null;
+  return { x: ray.o.x + t * ray.d.x, y: ray.o.y + t * ray.d.y, z: h, t };
+}
+function rayTriangle(ray, A, B, C) {        // Möller–Trumbore, returns t or null
+  const e1 = { x: B.x - A.x, y: B.y - A.y, z: B.z - A.z }, e2 = { x: C.x - A.x, y: C.y - A.y, z: C.z - A.z };
+  const px = ray.d.y * e2.z - ray.d.z * e2.y, py = ray.d.z * e2.x - ray.d.x * e2.z, pz = ray.d.x * e2.y - ray.d.y * e2.x;
+  const det = e1.x * px + e1.y * py + e1.z * pz;
+  if (Math.abs(det) < 1e-12) return null;
+  const inv = 1 / det;
+  const tx = ray.o.x - A.x, ty = ray.o.y - A.y, tz = ray.o.z - A.z;
+  const u = (tx * px + ty * py + tz * pz) * inv;
+  if (u < -1e-6 || u > 1 + 1e-6) return null;
+  const qx = ty * e1.z - tz * e1.y, qy = tz * e1.x - tx * e1.z, qz = tx * e1.y - ty * e1.x;
+  const v = (ray.d.x * qx + ray.d.y * qy + ray.d.z * qz) * inv;
+  if (v < -1e-6 || u + v > 1 + 1e-6) return null;
+  const t = (e2.x * qx + e2.y * qy + e2.z * qz) * inv;
+  return t > 1e-6 ? t : null;
+}
+// nearest hit of a ray with a polygon (fan-triangulated)
+function rayPolygon(ray, pts) {
+  let best = null;
+  for (let i = 1; i + 1 < pts.length; i++) { const t = rayTriangle(ray, pts[0], pts[i], pts[i + 1]); if (t !== null && (best === null || t < best)) best = t; }
+  return best;
+}
+function polygonNormal(pts) {              // Newell's method
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    nx += (p.y - q.y) * (p.z + q.z); ny += (p.z - q.z) * (p.x + q.x); nz += (p.x - q.x) * (p.y + q.y);
+  }
+  const L = Math.hypot(nx, ny, nz) || 1;
+  return { x: nx / L, y: ny / L, z: nz / L };
+}
+
+/* =====================================================================
+   SCENE ITEMS — faces (with coloured sides) and loose lines, in 3D
+   ===================================================================== */
+function sceneFromState(st, ghost = false) {
+  const items = [];
+  const colorOf = new Map();
+  st.edges.forEach(e => colorOf.set(Math.min(e[0], e[1]) + '-' + Math.max(e[0], e[1]), edgeColor(e)));
+  const inFace = new Set();
+  const faces = innerFaces(computeFaces(st));
+  faces.forEach((f, id) => {
+    const n = f.cycle.length;
+    const pts = f.cycle.map(i => st.points[i]);
+    const sides = [];
+    for (let i = 0; i < n; i++) {
+      const a = f.cycle[i], b = f.cycle[(i + 1) % n];
+      const key = Math.min(a, b) + '-' + Math.max(a, b);
+      inFace.add(key);
+      sides.push({ a: pts[i], b: pts[(i + 1) % n], color: colorOf.get(key) || INK });
+    }
+    items.push({ kind: 'face', pts, sides, ghost, id });
+  });
+  st.edges.forEach(e => {
+    const key = Math.min(e[0], e[1]) + '-' + Math.max(e[0], e[1]);
+    if (!inFace.has(key)) items.push({ kind: 'line', a: st.points[e[0]], b: st.points[e[1]], color: edgeColor(e), ghost });
+  });
+  return { items, faces };
+}
+
+/* =====================================================================
+   PUZZLE — every shape of the drawing becomes a rigid piece that keeps
+   its tilt and its colours; pieces move on the page and turn in quarter turns.
+   ===================================================================== */
+function makePuzzle(target) {
+  const { items } = sceneFromState(target);
+  const pieces = items.filter(it => it.kind === 'face').map((it, id) => {
+    const pts = it.pts.map(p => ({ x: p.x, y: p.y, z: p.z }));
+    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+    const keys = new Set(pts.map(p => p.x.toFixed(4) + ',' + p.y.toFixed(4)));
+    return { id, pts, sides: it.sides.map(s => s.color), cx, cy, keys, rot: 0, dx: 0, dy: 0, placed: false };
+  });
+  const xs = target.points.map(p => p.x), ys = target.points.map(p => p.y);
+  const tray = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  return { target, pieces, tray, ghost: false, showRef: true, selected: null, solved: false };
+}
+function scatterPieces(pz) {
+  for (const pc of pz.pieces) {
+    pc.placed = false;
+    for (let tries = 0; tries < 50; tries++) {
+      pc.rot = rndInt(0, 3);
+      const tx = rnd(1.5, grid.w - 1.5), ty = rnd(1.5, grid.h - 1.5);
+      pc.dx = tx - pc.cx; pc.dy = ty - pc.cy;
+      if (pc.rot !== 0 || Math.hypot(pc.dx, pc.dy) > 2) break;
+    }
+  }
+  pz.selected = null; pz.solved = false;
+}
+function pieceWorldPts(pc) {
+  const c = Math.round(Math.cos(pc.rot * Math.PI / 2)), s = Math.round(Math.sin(pc.rot * Math.PI / 2));
+  return pc.pts.map(p => { const x = p.x - pc.cx, y = p.y - pc.cy; return { x: pc.cx + pc.dx + x * c - y * s, y: pc.cy + pc.dy + x * s + y * c, z: p.z }; });
+}
+const SNAP = 0.7;
+function trySnap(pc) {
+  if (pc.rot % 4 === 0 && Math.hypot(pc.dx, pc.dy) < SNAP) { pc.rot = 0; pc.dx = 0; pc.dy = 0; pc.placed = true; return true; }
+  return false;
+}
+const touches = (p, q) => { for (const k of p.keys) if (q.keys.has(k)) return true; return false; };
+function hintPiece(pz) {
+  const un = pz.pieces.filter(p => !p.placed);
+  if (!un.length) return null;
+  const placed = pz.pieces.filter(p => p.placed);
+  let cands = un;
+  if (placed.length) { const adj = un.filter(p => placed.some(q => touches(p, q))); if (adj.length) cands = adj; }
+  const pc = pick(cands);
+  pc.rot = 0; pc.dx = 0; pc.dy = 0; pc.placed = true;
+  return pc;
+}
+const puzzleSolved = pz => pz.pieces.every(p => p.placed);
+
+/* =====================================================================
+   VERSIONS — a tree: "go back" = parent, "go further" = the child you came from
+   ===================================================================== */
+const versions = [];
+let currentId = -1;
+const current = () => versions[currentId].state;
+function commit(state, label) {
+  const parentId = currentId >= 0 ? currentId : null;
+  const v = { id: versions.length, parentId, state, label, nextId: null };
+  versions.push(v);
+  if (parentId !== null) versions[parentId].nextId = v.id;
+  currentId = v.id;
+  refresh();
+}
+function goBack()    { const v = versions[currentId]; if (v.parentId === null) return; versions[v.parentId].nextId = v.id; currentId = v.parentId; refresh(); }
+function goForward() { const v = versions[currentId]; if (v.nextId === null) return; currentId = v.nextId; refresh(); }
+function jumpTo(id)  { currentId = id; const v = versions[id]; if (v.parentId !== null) versions[v.parentId].nextId = id; refresh(); }
+
+/* =====================================================================
+   ACTIONS (drawing)
+   ===================================================================== */
+function newDrawing() {
+  hoverEdge = -1; lineStart = null;
+  commit(generate(document.getElementById('size').value), 'new drawing');
+  fitViewToDrawing();
+}
+function addLines() {
+  const base = current();
+  if (!base.edges.length) { commit(firstTriangle(grid.w / 2, grid.h / 2), '+3 lines'); return; }
+  const hasNonTri = workableFaces(base).some(f => distinctCount(f) > 3);
+  const order = [];
+  if (hasNonTri && Math.random() < 0.75) order.push(opDiagonal);
+  if (Math.random() < 0.55) order.push(opGrow, opSplit, opDiagonal); else order.push(opSplit, opGrow, opDiagonal);
+  let res = null;
+  for (const op of order) { res = op(base); if (res) break; }
+  if (!res) { flash('No room left for another line here'); return; }
+  commit(assignHeights(base, res.state), res.label);
+}
+function eraseEdge(ei) {
+  const base = current();
+  const s = cloneState(base);
+  const [a, b] = s.edges[ei];
+  const pa = { ...s.points[a] }, pb = { ...s.points[b] };
+  s.edges.splice(ei, 1);
+  cleanup(s);
+  s.erased.push([pa, pb]);
+  const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+  const opened = innerFaces(computeFaces(s)).find(f => pointInPolygon(mid, f.poly));
+  if (opened) { const k = shapeKey(opened); if (!s.kept.includes(k)) s.kept.push(k); }
+  hoverEdge = -1;
+  commit(s, 'erased a line');
+}
+function drawUserLine(P, Q) {
+  const base = current();
+  const res = insertUserLine(base, P, Q);
+  if (!res.lines) { flash('That line is already there'); return; }
+  commit(assignHeights(base, res.state), 'your line');
+}
+function recolorEdge(ei) {
+  const base = current();
+  if (edgeColor(base.edges[ei]) === inkColor) { flash('That line already has this colour'); return; }
+  const s = cloneState(base);
+  s.edges[ei][2] = inkColor;
+  hoverEdge = -1;
+  commit(s, 'recoloured a line');
+}
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const refCanvas = document.getElementById('refcanvas');
+const refCtx = refCanvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const pstatusEl = document.getElementById('pstatus');
+const hintEl = document.getElementById('hint');
+const historyEl = document.getElementById('history');
+const SWATCHES = [INK, '#e03131', '#f08c00', '#f5c400', '#2f9e44', '#1c7ed6', '#7a3fd1'];
+const cam    = { yaw: 0.55, pitch: 0.95, dist: 60, zoom: 20, cx: grid.w / 2, cy: grid.h / 2 };
+const refCam = { yaw: 0.55, pitch: 0.95, dist: 60, zoom: 10, cx: grid.w / 2, cy: grid.h / 2 };
+let mode = 'none';          // 'none' | 'eraser' | 'line' | 'recolor'
+let hoverEdge = -1;
+let hoverPt = null;
+let lineStart = null;
+let flashTimer = null;
+let puzzle = null;          // null = drawing mode
+let hoverPiece = null, grab = null, flashPiece = null;
+let W = 800, H = 600;
+
+function sizeCanvas(c, g) {
+  const r = c.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w: r.width, h: r.height };
+}
+function resize() {
+  const s = sizeCanvas(canvas, ctx); W = s.w; H = s.h;
+  sizeCanvas(refCanvas, refCtx);
+  render();
+}
+function fitCam(c, box, w, h, pad) {
+  c.cx = (box.minX + box.maxX) / 2; c.cy = (box.minY + box.maxY) / 2;
+  const bw = box.maxX - box.minX + pad, bh = box.maxY - box.minY + pad;
+  c.zoom = Math.max(5, Math.min(60, Math.min(w / bw, h / bh) * 0.9));
+}
+function drawingBox(st) {
+  if (!st.points.length) return { minX: 0, maxX: grid.w, minY: 0, maxY: grid.h };
+  const xs = st.points.map(p => p.x), ys = st.points.map(p => p.y);
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+}
+function fitViewToDrawing() {
+  cam.yaw = 0.55; cam.pitch = 0.95;
+  if (puzzle) fitCam(cam, { minX: 0, maxX: grid.w, minY: 0, maxY: grid.h }, W, H, 2);
+  else fitCam(cam, drawingBox(current()), W, H, 8);
+  render();
+}
+function fitRefView() {
+  refCam.yaw = 0.55; refCam.pitch = 0.95;
+  const r = refCanvas.getBoundingClientRect();
+  fitCam(refCam, drawingBox(puzzle.target), r.width, r.height, 4);
+}
+
+/* ---------- rendering ---------- */
+const LIGHT = (() => { const v = { x: 0.35, y: -0.45, z: 0.82 }; const L = Math.hypot(v.x, v.y, v.z); return { x: v.x / L, y: v.y / L, z: v.z / L }; })();
+function faceFill(pts, ghost) {
+  const n = polygonNormal(pts);
+  const sgn = n.z < 0 ? -1 : 1;
+  const d = Math.max(0, (n.x * LIGHT.x + n.y * LIGHT.y + n.z * LIGHT.z) * sgn);
+  const l = 66 + 28 * (0.35 + 0.65 * d);
+  return ghost ? `hsla(215, 70%, 60%, 0.16)` : `hsl(40, 38%, ${l.toFixed(1)}%)`;
+}
+function drawGrid(g, P) {
+  g.strokeStyle = '#cfe0f3'; g.lineWidth = 1; g.beginPath();
+  const seg = (a, b) => { const A = P.project(a), B = P.project(b); if (A.depth < 1 || B.depth < 1) return; g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); };
+  for (let x = 0; x <= grid.w; x++) seg({ x, y: 0, z: 0 }, { x, y: grid.h, z: 0 });
+  for (let y = 0; y <= grid.h; y++) seg({ x: 0, y, z: 0 }, { x: grid.w, y, z: 0 });
+  g.stroke();
+  g.strokeStyle = '#b9cfe8'; g.lineWidth = 1.5; g.beginPath();
+  seg({ x: 0, y: 0, z: 0 }, { x: grid.w, y: 0, z: 0 }); seg({ x: grid.w, y: 0, z: 0 }, { x: grid.w, y: grid.h, z: 0 });
+  seg({ x: grid.w, y: grid.h, z: 0 }, { x: 0, y: grid.h, z: 0 }); seg({ x: 0, y: grid.h, z: 0 }, { x: 0, y: 0, z: 0 });
+  g.stroke();
+}
+function drawItems(g, P, items, fill) {
+  const proj = items.map(it => {
+    const pts = it.kind === 'face' ? it.pts : [it.a, it.b];
+    const pp = pts.map(p => P.project(p));
+    return { it, pp, depth: pp.reduce((s, p) => s + p.depth, 0) / pp.length };
+  });
+  proj.sort((a, b) => b.depth - a.depth);                          // far first
+  for (const { it, pp } of proj) {
+    if (it.kind === 'line') {
+      g.globalAlpha = it.ghost ? 0.3 : 1;
+      g.strokeStyle = it.color; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(pp[0].x, pp[0].y); g.lineTo(pp[1].x, pp[1].y); g.stroke();
+      continue;
+    }
+    if (fill || it.ghost) {
+      g.globalAlpha = 1;
+      g.fillStyle = it.fillOverride || faceFill(it.pts, it.ghost);
+      g.beginPath(); pp.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.fill();
+    }
+    g.globalAlpha = it.ghost ? 0.35 : 1;
+    g.lineCap = 'round'; g.lineWidth = it.ghost ? 1.5 : 2;
+    for (let i = 0; i < it.sides.length; i++) {
+      const s = it.sides[i];
+      g.strokeStyle = s.color; g.beginPath(); g.moveTo(pp[i].x, pp[i].y); g.lineTo(pp[(i + 1) % pp.length].x, pp[(i + 1) % pp.length].y); g.stroke();
+    }
+    if (it.outline) {
+      g.globalAlpha = 1; g.strokeStyle = it.outline; g.lineWidth = 3.5;
+      g.beginPath(); pp.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+}
+function pieceItems(pz, hover, selected, flashId) {
+  return pz.pieces.map(pc => {
+    const pts = pieceWorldPts(pc);
+    const sides = pts.map((p, i) => ({ a: p, b: pts[(i + 1) % pts.length], color: pc.sides[i] }));
+    const outline = pc.id === flashId ? '#2f9e44' : pc === selected ? '#2f6fed' : pc === hover && !pc.placed ? '#f08c00' : null;
+    return { kind: 'face', pts, sides, ghost: false, id: pc.id, outline, fillOverride: pc.placed ? null : undefined };
+  });
+}
+function render() {
+  const g = ctx;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#fbfaf4'; g.fillRect(0, 0, W, H);
+  const P = makeProjector(cam, W, H);
+  drawGrid(g, P);
+  const fill = document.getElementById('chkFill').checked;
+  if (puzzle) {
+    // tray: where the drawing belongs
+    const t = puzzle.tray;
+    const c = [{ x: t.minX, y: t.minY, z: 0 }, { x: t.maxX, y: t.minY, z: 0 }, { x: t.maxX, y: t.maxY, z: 0 }, { x: t.minX, y: t.maxY, z: 0 }].map(p => P.project(p));
+    g.setLineDash([8, 6]); g.strokeStyle = '#f08c00'; g.lineWidth = 1.5;
+    g.beginPath(); c.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.stroke(); g.setLineDash([]);
+    if (puzzle.ghost) drawItems(g, P, sceneFromState(puzzle.target, true).items, true);
+    drawItems(g, P, pieceItems(puzzle, hoverPiece, puzzle.selected, flashPiece), true);
+    renderRef();
+    return;
+  }
+  if (currentId < 0) return;
+  const st = current();
+  const { items } = sceneFromState(st);
+  drawItems(g, P, items, fill);
+  // highlighted line (eraser / recolor)
+  if ((mode === 'eraser' || mode === 'recolor') && hoverEdge >= 0 && hoverEdge < st.edges.length) {
+    const [a, b] = st.edges[hoverEdge];
+    const A = P.project(st.points[a]), B = P.project(st.points[b]);
+    g.strokeStyle = mode === 'eraser' ? '#e04545' : inkColor; g.lineWidth = 5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
+  }
+  if (mode === 'line') {
+    if (lineStart && hoverPt) {
+      const A = P.project(lineStart), B = P.project(hoverPt);
+      g.strokeStyle = inkColor; g.lineWidth = 2; g.setLineDash([6, 5]);
+      g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke(); g.setLineDash([]);
+    }
+    g.fillStyle = inkColor;
+    if (lineStart) { const A = P.project(lineStart); g.beginPath(); g.arc(A.x, A.y, 5, 0, Math.PI * 2); g.fill(); }
+    if (hoverPt)   { const B = P.project(hoverPt);   g.beginPath(); g.arc(B.x, B.y, 4, 0, Math.PI * 2); g.fill(); }
+  }
+}
+function renderRef() {
+  if (!puzzle || !puzzle.showRef) return;
+  const r = refCanvas.getBoundingClientRect();
+  const g = refCtx;
+  g.clearRect(0, 0, r.width, r.height);
+  g.fillStyle = '#fbfaf4'; g.fillRect(0, 0, r.width, r.height);
+  const P = makeProjector(refCam, r.width, r.height);
+  drawGrid(g, P);
+  drawItems(g, P, sceneFromState(puzzle.target).items, true);
+}
+function updateStatus() {
+  if (puzzle) {
+    const n = puzzle.pieces.length, k = puzzle.pieces.filter(p => p.placed).length;
+    pstatusEl.textContent = `${k} of ${n} pieces in place` + (puzzle.selected ? ' · a piece is selected (R turns it)' : '');
+    return;
+  }
+  const st = current();
+  const faces = innerFaces(computeFaces(st));
+  const tris = faces.filter(f => corners(f) === 3).length;
+  const kept = faces.filter(f => corners(f) !== 3 && isKept(st, f)).length;
+  const other = faces.length - tris - kept;
+  statusEl.textContent =
+    `${st.edges.length} lines · ${tris} triangles` +
+    (other ? ` · ${other} not yet triangles` : '') +
+    (kept ? ` · ${kept} shape${kept > 1 ? 's' : ''} kept as you made ${kept > 1 ? 'them' : 'it'}` : '') +
+    ` · version ${currentId + 1} of ${versions.length}`;
+  document.getElementById('btnBack').disabled = versions[currentId].parentId === null;
+  document.getElementById('btnFwd').disabled = versions[currentId].nextId === null;
+}
+function refresh() { render(); updateStatus(); renderHistory(); }
+
+const modeHint = () => {
+  if (puzzle) return puzzle.solved ? null : 'Drag pieces onto the dashed tray · click a piece and press R to turn it · drag empty space to turn the view';
+  return mode === 'eraser'  ? 'Eraser: click a line to erase it' :
+         mode === 'recolor' ? 'Recolor: pick an ink, then click a line to repaint it' :
+         mode === 'line'    ? (lineStart ? 'Now click where the line ends (Esc to cancel)' : 'Draw a line: click where it starts, then where it ends') : null;
+};
+function showModeHint() { const h = modeHint(); hintEl.textContent = h || ''; hintEl.classList.toggle('show', !!h); }
+function flash(msg) { hintEl.textContent = msg; hintEl.classList.add('show'); clearTimeout(flashTimer); flashTimer = setTimeout(showModeHint, 1800); }
+function setMode(m) {
+  mode = (mode === m) ? 'none' : m;
+  hoverEdge = -1; hoverPt = null; lineStart = null;
+  canvas.classList.toggle('eraser', mode === 'eraser');
+  canvas.classList.toggle('line', mode === 'line');
+  canvas.classList.toggle('recolor', mode === 'recolor');
+  document.getElementById('btnEraser').classList.toggle('active', mode === 'eraser');
+  document.getElementById('btnLine').classList.toggle('active-line', mode === 'line');
+  document.getElementById('btnRecolor').classList.toggle('active-color', mode === 'recolor');
+  clearTimeout(flashTimer); showModeHint(); render();
+}
+
+// Ink chooser
+const customInk = document.getElementById('customInk');
+function setInk(c) {
+  inkColor = c.toLowerCase();
+  customInk.value = inkColor;
+  document.querySelectorAll('.swatch').forEach(b => b.classList.toggle('selected', b.dataset.color === inkColor));
+  render();
+}
+(function buildSwatches() {
+  const box = document.getElementById('inkbox');
+  SWATCHES.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'swatch'; b.dataset.color = c; b.style.background = c; b.title = c === INK ? 'black ink (default)' : c;
+    b.onclick = () => setInk(c);
+    box.insertBefore(b, customInk);
+  });
+  customInk.addEventListener('input', () => setInk(customInk.value));
+  setInk(INK);
+})();
+
+// History (top-down thumbnails)
+function drawThumb(c, state) {
+  const g = c.getContext('2d');
+  g.fillStyle = '#fbfaf4'; g.fillRect(0, 0, c.width, c.height);
+  if (!state.edges.length) return;
+  const xs = state.points.map(p => p.x), ys = state.points.map(p => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const pad = 10;
+  const sc = Math.min((c.width - 2 * pad) / Math.max(1, maxX - minX), (c.height - 2 * pad) / Math.max(1, maxY - minY));
+  const ox = (c.width - (maxX - minX) * sc) / 2, oy = (c.height - (maxY - minY) * sc) / 2;
+  g.lineCap = 'round'; g.lineWidth = 1.5;
+  for (const e of state.edges) {
+    const p = state.points[e[0]], q = state.points[e[1]];
+    g.strokeStyle = edgeColor(e); g.beginPath();
+    g.moveTo(ox + (p.x - minX) * sc, oy + (p.y - minY) * sc); g.lineTo(ox + (q.x - minX) * sc, oy + (q.y - minY) * sc); g.stroke();
+  }
+}
+function renderHistory() {
+  if (!historyEl.classList.contains('open')) return;
+  historyEl.innerHTML = '<h3>History — click any version to return to it</h3>';
+  for (let i = versions.length - 1; i >= 0; i--) {
+    const v = versions[i];
+    const item = document.createElement('div');
+    item.className = 'hist-item' + (i === currentId ? ' current' : '');
+    const c = document.createElement('canvas'); c.width = 240; c.height = 150; drawThumb(c, v.state);
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.innerHTML = `<span>#${v.id + 1} · ${v.label}</span><span>${v.parentId === null ? '' : 'from #' + (v.parentId + 1)}</span>`;
+    item.append(c, meta); item.onclick = () => jumpTo(v.id);
+    historyEl.appendChild(item);
+  }
+}
+function toggleHistory() { if (puzzle) return; historyEl.classList.toggle('open'); renderHistory(); resize(); }
+
+/* ---------- picking in 3D ---------- */
+function distToSegment2(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+function nearestEdgeScreen(sx, sy, maxPx = 10) {
+  const st = current(), P = makeProjector(cam, W, H);
+  const pp = st.points.map(p => P.project(p));
+  let best = -1, bd = maxPx;
+  st.edges.forEach(([a, b], i) => { const d = distToSegment2({ x: sx, y: sy }, pp[a], pp[b]); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+// where on the page the user pointed: an existing point if close, else the grid crossing under the cursor
+function pickSurfacePoint(sx, sy) {
+  const st = current(), P = makeProjector(cam, W, H);
+  let best = null, bd = 12;
+  for (const p of st.points) { const q = P.project(p); const d = Math.hypot(q.x - sx, q.y - sy); if (d < bd) { bd = d; best = p; } }
+  if (best) return { x: best.x, y: best.y, z: best.z };
+  const ray = P.ray(sx, sy);
+  let hit = null, bt = Infinity;
+  for (const f of innerFaces(computeFaces(st))) { const t = rayPolygon(ray, f.poly); if (t !== null && t < bt) { bt = t; hit = { x: ray.o.x + t * ray.d.x, y: ray.o.y + t * ray.d.y }; } }
+  if (!hit) hit = rayPlaneZ(ray, 0);
+  if (!hit) return null;
+  const p = { x: Math.max(0, Math.min(grid.w, Math.round(hit.x))), y: Math.max(0, Math.min(grid.h, Math.round(hit.y))) };
+  p.z = surfaceZ(st, p);
+  return p;
+}
+function pickPiece(sx, sy) {
+  const P = makeProjector(cam, W, H), ray = P.ray(sx, sy);
+  let best = null, bt = Infinity;
+  for (const pc of puzzle.pieces) {
+    const t = rayPolygon(ray, pieceWorldPts(pc));
+    if (t !== null && t < bt) { bt = t; best = pc; }
+  }
+  return best ? { pc: best, hit: { x: ray.o.x + bt * ray.d.x, y: ray.o.y + bt * ray.d.y, z: ray.o.z + bt * ray.d.z } } : null;
+}
+
+/* ---------- pointer: drag empty space = turn the view; click = tool action; drag a piece = move it ---------- */
+let pointer = null;   // { x, y, moved }
+function orbit(c, dx, dy) {
+  c.yaw += dx * 0.01;
+  c.pitch = Math.max(0.12, Math.min(1.55, c.pitch - dy * 0.01));
+}
+function canvasPos(e, c) { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+canvas.addEventListener('pointerdown', e => {
+  const p = canvasPos(e, canvas);
+  pointer = { x: p.x, y: p.y, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+  if (puzzle && !puzzle.solved) {
+    const hit = pickPiece(p.x, p.y);
+    if (hit && !hit.pc.placed) {
+      grab = { pc: hit.pc, z: hit.hit.z, x0: hit.hit.x, y0: hit.hit.y, dx0: hit.pc.dx, dy0: hit.pc.dy };
+      puzzle.selected = hit.pc; updateStatus(); render();
+    }
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = canvasPos(e, canvas);
+  if (pointer && e.buttons) {
+    const dx = p.x - pointer.x, dy = p.y - pointer.y;
+    if (Math.hypot(p.x - pointer.x, p.y - pointer.y) > 3) pointer.moved = true;
+    if (grab) {                                            // move the piece on its own horizontal plane
+      const ray = makeProjector(cam, W, H).ray(p.x, p.y);
+      const h = rayPlaneZ(ray, grab.z);
+      if (h) { grab.pc.dx = grab.dx0 + (h.x - grab.x0); grab.pc.dy = grab.dy0 + (h.y - grab.y0); render(); }
+    } else { orbit(cam, dx, dy); pointer.x = p.x; pointer.y = p.y; render(); }
+    return;
+  }
+  // hovering
+  if (puzzle) {
+    const hit = pickPiece(p.x, p.y);
+    const hp = hit ? hit.pc : null;
+    if (hp !== hoverPiece) { hoverPiece = hp; canvas.classList.toggle('piece', !!(hp && !hp.placed)); render(); }
+  } else if (mode === 'eraser' || mode === 'recolor') {
+    const h = nearestEdgeScreen(p.x, p.y);
+    if (h !== hoverEdge) { hoverEdge = h; render(); }
+  } else if (mode === 'line') {
+    const q = pickSurfacePoint(p.x, p.y);
+    if (q && (!hoverPt || !samePt(q, hoverPt))) { hoverPt = q; render(); }
+  }
+});
+canvas.addEventListener('pointerup', e => {
+  const p = canvasPos(e, canvas);
+  const wasGrab = grab, moved = pointer && pointer.moved;
+  grab = null; pointer = null;
+  if (wasGrab) {
+    if (moved && trySnap(wasGrab.pc)) { flash('Click! That piece is in place'); puzzle.selected = null; checkSolved(); }
+    updateStatus(); render();
+    return;
+  }
+  if (moved) return;                                       // it was a turn of the view
+  if (puzzle) {
+    if (puzzle.solved) return;
+    const hit = pickPiece(p.x, p.y);
+    puzzle.selected = hit && !hit.pc.placed ? hit.pc : null;
+    updateStatus(); render();
+    return;
+  }
+  if (mode === 'eraser' || mode === 'recolor') {
+    const h = nearestEdgeScreen(p.x, p.y);
+    if (h >= 0) (mode === 'eraser' ? eraseEdge : recolorEdge)(h);
+  } else if (mode === 'line') {
+    const q = pickSurfacePoint(p.x, p.y);
+    if (!q) return;
+    hoverPt = q;
+    if (!lineStart) { lineStart = q; showModeHint(); render(); return; }
+    if (samePt(q, lineStart)) { flash('Start and end are the same point — click somewhere else'); return; }
+    const start = lineStart; lineStart = null;
+    drawUserLine(start, q);
+    showModeHint();
+  }
+});
+canvas.addEventListener('pointerleave', () => { if (!pointer && (hoverEdge >= 0 || hoverPt || hoverPiece)) { hoverEdge = -1; hoverPt = null; hoverPiece = null; render(); } });
+canvas.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.max(4, Math.min(80, cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); render(); }, { passive: false });
+
+// the little "how it should look" picture turns on its own
+let refPointer = null;
+refCanvas.addEventListener('pointerdown', e => { refPointer = canvasPos(e, refCanvas); refCanvas.setPointerCapture(e.pointerId); });
+refCanvas.addEventListener('pointermove', e => { if (!refPointer || !e.buttons) return; const p = canvasPos(e, refCanvas); orbit(refCam, p.x - refPointer.x, p.y - refPointer.y); refPointer = p; renderRef(); });
+refCanvas.addEventListener('pointerup', () => { refPointer = null; });
+refCanvas.addEventListener('wheel', e => { e.preventDefault(); refCam.zoom = Math.max(3, Math.min(60, refCam.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); renderRef(); }, { passive: false });
+
+/* ---------- puzzle actions ---------- */
+function breakPuzzle() {
+  const st = current();
+  if (innerFaces(computeFaces(st)).length < 2) { flash('Draw something first — the puzzle needs at least two shapes'); return; }
+  setMode('none'); historyEl.classList.remove('open');
+  puzzle = makePuzzle(st);
+  scatterPieces(puzzle);
+  hoverPiece = null; grab = null; flashPiece = null;
+  document.getElementById('toolbar').classList.add('hidden');
+  document.getElementById('puzzlebar').classList.remove('hidden');
+  document.getElementById('btnGhost').classList.remove('on');
+  document.getElementById('btnRef').classList.add('on');
+  document.getElementById('refbox').classList.remove('hidden');
+  document.getElementById('solved').classList.remove('show');
+  resize();
+  fitViewToDrawing(); fitRefView(); renderRef();
+  showModeHint(); updateStatus();
+}
+function leavePuzzle() {
+  puzzle = null; hoverPiece = null; grab = null;
+  document.getElementById('toolbar').classList.remove('hidden');
+  document.getElementById('puzzlebar').classList.add('hidden');
+  document.getElementById('refbox').classList.add('hidden');
+  document.getElementById('solved').classList.remove('show');
+  canvas.classList.remove('piece');
+  resize(); fitViewToDrawing(); showModeHint(); refresh();
+}
+function checkSolved() {
+  if (puzzleSolved(puzzle)) { puzzle.solved = true; document.getElementById('solved').classList.add('show'); hintEl.classList.remove('show'); }
+}
+function doHint() {
+  if (!puzzle || puzzle.solved) return;
+  const pc = hintPiece(puzzle);
+  if (!pc) return;
+  puzzle.selected = null; flashPiece = pc.id;
+  setTimeout(() => { if (flashPiece === pc.id) { flashPiece = null; render(); } }, 900);
+  checkSolved(); updateStatus(); render();
+}
+function rotateSelected() {
+  if (!puzzle || puzzle.solved) return;
+  const pc = (grab && grab.pc) || puzzle.selected || (hoverPiece && !hoverPiece.placed ? hoverPiece : null);
+  if (!pc || pc.placed) { flash('Click a loose piece first, then turn it'); return; }
+  pc.rot = (pc.rot + 1) % 4;
+  if (!grab && trySnap(pc)) { flash('Click! That piece is in place'); puzzle.selected = null; checkSolved(); }
+  updateStatus(); render();
+}
+function toggleGhost() { if (!puzzle) return; puzzle.ghost = !puzzle.ghost; document.getElementById('btnGhost').classList.toggle('on', puzzle.ghost); render(); }
+function toggleRef() {
+  if (!puzzle) return;
+  puzzle.showRef = !puzzle.showRef;
+  document.getElementById('btnRef').classList.toggle('on', puzzle.showRef);
+  document.getElementById('refbox').classList.toggle('hidden', !puzzle.showRef);
+  if (puzzle.showRef) { sizeCanvas(refCanvas, refCtx); renderRef(); }
+}
+function reshuffle() { if (!puzzle) return; scatterPieces(puzzle); document.getElementById('solved').classList.remove('show'); showModeHint(); updateStatus(); render(); }
+
+/* ---------- buttons + keys ---------- */
+document.getElementById('btnNew').onclick = newDrawing;
+document.getElementById('btnAdd').onclick = addLines;
+document.getElementById('btnLine').onclick = () => setMode('line');
+document.getElementById('btnEraser').onclick = () => setMode('eraser');
+document.getElementById('btnRecolor').onclick = () => setMode('recolor');
+document.getElementById('btnBack').onclick = goBack;
+document.getElementById('btnFwd').onclick = goForward;
+document.getElementById('btnHistory').onclick = toggleHistory;
+document.getElementById('btnView').onclick = fitViewToDrawing;
+document.getElementById('btnView2').onclick = fitViewToDrawing;
+document.getElementById('chkFill').onchange = render;
+document.getElementById('btnBreak').onclick = breakPuzzle;
+document.getElementById('btnHint').onclick = doHint;
+document.getElementById('btnRotate').onclick = rotateSelected;
+document.getElementById('btnGhost').onclick = toggleGhost;
+document.getElementById('btnRef').onclick = toggleRef;
+document.getElementById('btnShuffle').onclick = reshuffle;
+document.getElementById('btnLeave').onclick = leavePuzzle;
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft')  { orbit(cam, -12, 0); render(); return; }
+  if (k === 'arrowright') { orbit(cam, 12, 0); render(); return; }
+  if (k === 'arrowup')    { orbit(cam, 0, -12); render(); return; }
+  if (k === 'arrowdown')  { orbit(cam, 0, 12); render(); return; }
+  if (k === 'v') { fitViewToDrawing(); return; }
+  if (puzzle) {
+    if (k === 'h') doHint();
+    else if (k === 'r') rotateSelected();
+    else if (k === 'g') toggleGhost();
+    else if (k === 'p') toggleRef();
+    else if (k === 'escape') { puzzle.selected = null; updateStatus(); render(); }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? goForward() : goBack(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); goForward(); }
+  else if (k === 'n') newDrawing();
+  else if (k === 'a') addLines();
+  else if (k === 'l') setMode('line');
+  else if (k === 'e') setMode('eraser');
+  else if (k === 'c') setMode('recolor');
+  else if (k === 'h') toggleHistory();
+  else if (k === 'escape') {
+    if (mode === 'line' && lineStart) { lineStart = null; showModeHint(); render(); }
+    else if (mode !== 'none') setMode(mode);
+  }
+});
+window.addEventListener('resize', resize);
+
+// Start
+resize();
+commit(makeState([], []), 'empty page');
+newDrawing();
+</script>
+</body>
+</html>
